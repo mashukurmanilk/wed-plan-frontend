@@ -4,6 +4,7 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWedPlan } from '../../context/WedPlanContext';
+import { api } from '../../lib/api';
 import {
   Calendar,
   Clock,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 
 function CustomerDashboardContent() {
-  const { currentUser, bookings, cancelBooking, updateProfile } = useWedPlan();
+  const { currentUser, bookings, cancelBooking, updateProfile, showToast } = useWedPlan();
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'overview';
   const router = useRouter();
@@ -356,6 +357,24 @@ function CustomerDashboardContent() {
                       <span className="text-[11px] text-stone-400 italic">
                         {booking.status === 'accepted' ? 'Confirmed with vendor' : 'Finalized'}
                       </span>
+                    )}
+                    {booking.status === 'accepted' && booking.paymentStatus !== 'paid' && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            const session = await api.createBookingCheckoutSession(booking._id);
+                            window.location.assign(session.url);
+                          } catch (error) {
+                            showToast(error instanceof Error ? error.message : 'Unable to start booking payment.', 'error');
+                          }
+                        }}
+                        className="rounded-xl bg-[#B85D43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#A45741]"
+                      >
+                        {booking.paymentStatus === 'pending' ? 'Continue payment' : `Pay $${booking.estimatedPrice.toFixed(2)}`}
+                      </button>
+                    )}
+                    {booking.paymentStatus === 'paid' && (
+                      <span className="text-xs font-bold text-emerald-700">Payment received</span>
                     )}
                   </div>
                 </div>

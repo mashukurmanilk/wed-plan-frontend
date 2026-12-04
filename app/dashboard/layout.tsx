@@ -32,8 +32,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading && !currentUser) {
       router.push('/auth/signin');
+      return;
     }
-  }, [currentUser, isLoading, router]);
+    if (isLoading || !currentUser) return;
+    const expectedPath = currentUser.role === 'admin'
+      ? '/dashboard/admin'
+      : currentUser.role === 'vendor'
+      ? '/dashboard/vendor'
+      : '/dashboard/customer';
+    const roleRoutes = ['/dashboard/admin', '/dashboard/vendor', '/dashboard/customer'];
+    const activeRoleRoute = roleRoutes.find((route) => pathname.startsWith(route));
+    if (activeRoleRoute && activeRoleRoute !== expectedPath) router.replace(expectedPath);
+  }, [currentUser, isLoading, router, pathname]);
 
   if (isLoading) {
     return (

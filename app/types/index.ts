@@ -15,6 +15,7 @@ export interface User {
   location?: string;
   subscriptionPlan: SubscriptionPlan;
   subscriptionExpiresAt?: string | null;
+  stripeCustomerId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -70,6 +71,7 @@ export interface Booking {
   eventDate: string;
   eventLocation: string;
   estimatedPrice: number;
+  paymentStatus?: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
   guestCount?: number;
   message?: string;
   status: BookingStatus;
@@ -84,7 +86,8 @@ export interface Transaction {
   vendorId: string;
   vendorName: string;
   vendorEmail: string;
-  plan: 'premium';
+  plan: 'premium' | 'booking';
+  bookingId?: string;
   amount: number;
   currency: string;
   stripeSessionId: string;

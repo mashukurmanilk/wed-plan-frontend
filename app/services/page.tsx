@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useWedPlan } from '../context/WedPlanContext';
 import { ServiceCard } from '../components/ServiceCard';
-import { ServiceCategory } from '../types';
+import { Service, ServiceCategory } from '../types';
+import { api } from '../lib/api';
 import {
   Search,
   Filter,
@@ -39,8 +39,30 @@ const LOCATIONS = [
 ];
 
 function ServicesContent() {
-  const { services, isLoading } = useWedPlan();
+  const [services, setServices] = useState<Service[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const searchParams = useSearchParams();
+
+  useEffect(() => {
+    let active = true;
+    setIsLoading(true);
+    setLoadError('');
+    api.getServices()
+      .then((results) => {
+        if (active) setServices(results);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setServices([]);
+        setLoadError(error instanceof Error ? error.message : 'Could not load services.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
+  }, [reloadKey]);
 
   // URL Query defaults
   const initialSearch = searchParams.get('search') || '';
@@ -65,7 +87,7 @@ function ServicesContent() {
 
   // Filtered & Sorted services
   const filteredServices = useMemo(() => {
-    let result = approvedActiveServices.filter((service) => {
+    const result = approvedActiveServices.filter((service) => {
       // Keyword match
       if (search.trim()) {
         const query = search.toLowerCase();
@@ -326,17 +348,16 @@ function ServicesContent() {
                   <Search className="w-8 h-8" />
                 </div>
                 <h3 className="font-serif text-2xl font-bold text-stone-900 mb-2">
-                  No Wedding Services Found
+                  {loadError ? 'Could Not Load Services' : 'No Wedding Services Found'}
                 </h3>
                 <p className="text-xs text-stone-500 mb-6 leading-relaxed">
-                  We couldn&apos;t find any services matching your current filters. Try broadening
-                  your search term, selecting all categories, or adjusting the price range.
+                  {loadError || 'We couldn’t find services matching these filters. Try broadening your search, selecting all categories, or adjusting the price range.'}
                 </p>
                 <button
-                  onClick={resetFilters}
+                  onClick={() => loadError ? setReloadKey((key) => key + 1) : resetFilters()}
                   className="px-6 py-2.5 rounded-full bg-[#B85D43] text-white text-xs font-semibold hover:bg-[#A45741] transition-all shadow"
                 >
-                  Clear All Filters
+                  {loadError ? 'Retry Loading Services' : 'Clear All Filters'}
                 </button>
               </div>
             ) : (
@@ -378,3 +399,4 @@ export default function ServicesPage() {
     </Suspense>
   );
 }
+

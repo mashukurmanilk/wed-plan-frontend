@@ -40,24 +40,9 @@ export const INITIAL_USERS: User[] = [
     location: 'Napa Valley, California',
     bio: 'Premier luxury chateau wedding venue offering panoramic vineyard vistas, Michelin-inspired catering, and bespoke botanical design.',
     image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=500&q=80',
-    subscriptionPlan: 'premium', // Premium tier: unlimited services
-    subscriptionExpiresAt: '2027-12-31T23:59:59Z',
+    subscriptionPlan: 'free',
     createdAt: '2025-11-20T14:30:00Z',
     updatedAt: '2026-01-05T12:00:00Z',
-  },
-  {
-    _id: 'usr_admin_1',
-    name: 'Sarah Jenkins',
-    businessName: 'WedPlan Moderation & Ops',
-    email: 'admin@wedplan.com',
-    role: 'admin',
-    isBlocked: false,
-    phone: '+1 (800) 555-0199',
-    bio: 'WedPlan Head of Marketplace Operations & Quality Assurance.',
-    image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=500&q=80',
-    subscriptionPlan: 'premium',
-    createdAt: '2025-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
   },
 ];
 

@@ -1,13 +1,36 @@
 import { Service, Booking, User, Transaction, ServiceCategory } from '../types';
+// import dotenv from 'dotenv';
+// dotenv.config();
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+const TOKEN_KEY = 'wedplan_api_token';
+
+/** Persist the backend JWT so all subsequent api calls are authenticated. */
+export function setApiToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+/** Retrieve the stored backend JWT (null when not signed in). */
+export function getApiToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
+  const token = getApiToken();
+
   const defaultHeaders: HeadersInit = {
     'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
   const response = await fetch(url, {
@@ -27,6 +50,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       }
     } catch {
       // ignore json parse error
+      // console.log("Error parsing JSON response:", err);
     }
     throw new Error(errorMsg);
   }
@@ -45,6 +69,24 @@ export const api = {
     return request(`/seed?force=${force}`, {
       method: 'POST',
     });
+  },
+
+  /**
+   * Exchange a Better Auth user identity for a backend JWT.
+   * Call this right after `authClient.signIn.email()` succeeds.
+   * Stores the token so all subsequent api calls include it automatically.
+   */
+  async exchangeToken(
+    email: string,
+    betterAuthUserId?: string,
+    sessionToken?: string
+  ): Promise<{ token: string; user: User }> {
+    const result = await request<{ token: string; user: User }>('/users/token', {
+      method: 'POST',
+      body: JSON.stringify({ email, betterAuthUserId, sessionToken }),
+    });
+    setApiToken(result.token);
+    return result;
   },
 
   // Services
@@ -68,7 +110,7 @@ export const api = {
       if (params.limit) searchParams.set('limit', String(params.limit));
     }
     const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
-    return request<Service[]>(`/services${query}`);
+    return request<Service[]>(`/services${query}`, { cache: 'no-store' });
   },
 
   async getServiceById(id: string): Promise<Service> {
@@ -227,20 +269,25 @@ export const api = {
     return request<Transaction[]>(`/transactions${query}`);
   },
 
-  async createTransaction(data: Partial<Transaction>): Promise<Transaction> {
-    return request<Transaction>('/transactions', {
+  async createCheckoutSession(): Promise<{ url: string; sessionId: string }> {
+    return request('/transactions/checkout-session', {
       method: 'POST',
-      body: JSON.stringify(data),
     });
   },
 
-  async upgradeToPremium(
-    vendorId: string,
-    stripeSessionId?: string
-  ): Promise<{ success: boolean; vendor: User; transaction: Transaction }> {
-    return request('/transactions/upgrade', {
-      method: 'POST',
-      body: JSON.stringify({ vendorId, stripeSessionId }),
-    });
+  async createBillingPortalSession(): Promise<{ url: string }> {
+    return request('/transactions/billing-portal', { method: 'POST' });
+  },
+
+  async createBookingCheckoutSession(bookingId: string): Promise<{ url: string; sessionId: string }> {
+    return request(`/transactions/bookings/${bookingId}/checkout-session`, { method: 'POST' });
+  },
+
+  async getConnectStatus(): Promise<{ connected: boolean; status: 'not_started' | 'pending' | 'ready' | 'restricted' }> {
+    return request('/connect/status');
+  },
+
+  async createConnectAccountLink(): Promise<{ url: string; status: string }> {
+    return request('/connect/account-link', { method: 'POST' });
   },
 };

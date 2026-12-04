@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWedPlan } from '../../context/WedPlanContext';
+import { api } from '../../lib/api';
 import { ServiceCategory } from '../../types';
 import {
   Sparkles,
@@ -51,6 +52,33 @@ function VendorDashboardContent() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get('tab') || 'overview';
   const router = useRouter();
+  const [connectStatus, setConnectStatus] = useState<'not_started' | 'pending' | 'ready' | 'restricted'>('not_started');
+  const [isConnectingStripe, setIsConnectingStripe] = useState(false);
+  const processedConnectAction = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (currentUser?.role !== 'vendor') return;
+    api.getConnectStatus().then((result) => setConnectStatus(result.status)).catch(() => {});
+  }, [currentUser?._id, currentUser?.role]);
+
+  useEffect(() => {
+    const connectAction = searchParams.get('connect');
+    if (!connectAction || processedConnectAction.current === connectAction) return;
+    processedConnectAction.current = connectAction;
+    if (connectAction === 'refresh') {
+      api.createConnectAccountLink()
+        .then((result) => window.location.assign(result.url))
+        .catch((error) => {
+          showToast(error instanceof Error ? error.message : 'Unable to restart Stripe onboarding.', 'error');
+          router.replace('/dashboard/vendor?tab=subscription', { scroll: false });
+        });
+    } else if (connectAction === 'return') {
+      api.getConnectStatus().then((result) => {
+        setConnectStatus(result.status);
+        showToast(result.status === 'ready' ? 'Stripe payouts are ready.' : 'Stripe is still reviewing your payout details.', 'info');
+      }).catch(() => {}).finally(() => router.replace('/dashboard/vendor?tab=subscription', { scroll: false }));
+    }
+  }, [searchParams, showToast, router]);
 
   // Role Access Guard
   if (currentUser && currentUser.role !== 'vendor') {
@@ -744,6 +772,32 @@ function VendorDashboardContent() {
       {/* Tab 5: Subscription Plans (Stripe Checkout Trigger) */}
       {activeTab === 'subscription' && (
         <div className="space-y-8 max-w-4xl">
+          <section className="rounded-3xl border border-[#E8DFD3] bg-white p-6 sm:p-8">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-serif text-2xl font-bold text-[#152232]">Vendor payouts</h3>
+                <p className="mt-1 text-xs text-stone-500">Connect a Stripe account so WedPlan can transfer booking payments to you.</p>
+                <p className="mt-2 text-xs font-semibold text-stone-700">Status: {connectStatus.replace('_', ' ')}</p>
+              </div>
+              <button
+                type="button"
+                disabled={isConnectingStripe}
+                onClick={async () => {
+                  setIsConnectingStripe(true);
+                  try {
+                    const result = await api.createConnectAccountLink();
+                    window.location.assign(result.url);
+                  } catch (error) {
+                    showToast(error instanceof Error ? error.message : 'Unable to start Stripe onboarding.', 'error');
+                    setIsConnectingStripe(false);
+                  }
+                }}
+                className="rounded-xl bg-[#152232] px-5 py-3 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
+              >
+                {isConnectingStripe ? 'Opening Stripe…' : connectStatus === 'ready' ? 'Update payout details' : 'Set up Stripe payouts'}
+              </button>
+            </div>
+          </section>
           <div>
             <h3 className="font-serif text-3xl font-bold text-[#152232]">
               WedPlan Vendor Subscription Plans
@@ -849,6 +903,21 @@ function VendorDashboardContent() {
                   >
                     Upgrade to Premium via Stripe Checkout
                   </Link>
+                )}
+                {currentUser?.stripeCustomerId && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        const portal = await api.createBillingPortalSession();
+                        window.location.assign(portal.url);
+                      } catch (error) {
+                        showToast(error instanceof Error ? error.message : 'Unable to open subscription settings.', 'error');
+                      }
+                    }}
+                    className="mt-3 w-full py-3 rounded-2xl border border-stone-300 text-stone-700 text-xs font-semibold hover:bg-stone-50"
+                  >
+                    Manage or cancel subscription
+                  </button>
                 )}
               </div>
             </div>

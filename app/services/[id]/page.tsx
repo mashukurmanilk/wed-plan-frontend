@@ -332,8 +332,8 @@ function ServiceDetailsContent() {
                 <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-xs">
                   <p className="font-bold mb-1">Admin Preview Mode</p>
                   <p>
-                    Admins cannot submit customer booking requests. Switch to a Customer account using
-                    the demo bar at the top to test booking submissions.
+                    Admins cannot submit customer booking requests. Please sign in with a Customer
+                    account to submit a booking request.
                   </p>
                   <Link
                     href="/dashboard/admin"

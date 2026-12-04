@@ -24,6 +24,10 @@ import {
 } from 'lucide-react';
 
 function AdminDashboardContent() {
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('All');
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [serviceStatusFilter, setServiceStatusFilter] = useState('All');
   const {
     currentUser,
     users,
@@ -51,7 +55,7 @@ function AdminDashboardContent() {
         </h3>
         <p className="text-xs text-stone-500 mb-6 leading-relaxed">
           You are signed in as a <span className="font-bold uppercase text-stone-800">{currentUser.role}</span>.
-          Admin features and platform controls are restricted. Switch to the Admin account using the demo bar above to test.
+          Admin features and platform controls are restricted to authorized administrators.
         </p>
         <Link
           href={currentUser.role === 'vendor' ? '/dashboard/vendor' : '/dashboard/customer'}
@@ -72,9 +76,6 @@ function AdminDashboardContent() {
   const totalTransactions = transactions.length;
 
   // Manage Users Filtering
-  const [userSearch, setUserSearch] = useState('');
-  const [userRoleFilter, setUserRoleFilter] = useState('All');
-
   const filteredUsers = users.filter((u) => {
     if (userSearch.trim()) {
       const q = userSearch.toLowerCase();
@@ -85,9 +86,6 @@ function AdminDashboardContent() {
   });
 
   // Manage Services Filtering
-  const [serviceSearch, setServiceSearch] = useState('');
-  const [serviceStatusFilter, setServiceStatusFilter] = useState('All');
-
   const filteredServices = services.filter((s) => {
     if (serviceSearch.trim()) {
       const q = serviceSearch.toLowerCase();

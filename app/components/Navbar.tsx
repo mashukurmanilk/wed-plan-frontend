@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useWedPlan } from '../context/WedPlanContext';
-import { RoleSwitcherBadge } from './RoleSwitcherBadge';
 import {
   Heart,
   Menu,
@@ -99,9 +98,6 @@ export const Navbar: React.FC = () => {
 
           {/* Right Controls */}
           <div className="hidden sm:flex items-center gap-4">
-            {/* Quick Role Switcher for Test Reviewers */}
-            <RoleSwitcherBadge />
-
             {currentUser ? (
               /* Authenticated Profile Dropdown */
               <div className="relative">
@@ -211,7 +207,6 @@ export const Navbar: React.FC = () => {
 
           {/* Mobile menu trigger */}
           <div className="flex items-center gap-2 sm:hidden">
-            <RoleSwitcherBadge />
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-xl text-[#2A323D] hover:bg-[#F3ECE2] transition-colors"

@@ -1,10 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User, Service, Booking, Transaction, UserRole, ServiceCategory } from '../types';
-import { INITIAL_USERS, INITIAL_SERVICES, INITIAL_BOOKINGS, INITIAL_TRANSACTIONS } from '../data/mockData';
 import { authClient } from '../lib/auth-client';
-import { api } from '../lib/api';
+import { api, setApiToken } from '../lib/api';
 
 export interface ToastMessage {
   id: string;
@@ -20,10 +19,10 @@ interface WedPlanContextType {
   transactions: Transaction[];
   toasts: ToastMessage[];
   isLoading: boolean;
+  refreshCurrentUser: () => Promise<User | null>;
   
   // Auth
   login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
-  loginAsDemo: (roleKey: 'customer' | 'vendor_free' | 'vendor_premium' | 'admin') => void;
   register: (data: {
     name: string;
     email: string;
@@ -71,7 +70,7 @@ interface WedPlanContextType {
   vendorUpdateBookingStatus: (bookingId: string, status: 'accepted' | 'rejected') => Promise<{ success: boolean; error?: string }>;
 
   // Stripe & Subscriptions
-  upgradeToPremium: (vendorId: string, stripeSessionId?: string) => Promise<{ success: boolean; error?: string }>;
+  upgradeToPremium: (vendorId: string) => Promise<{ success: boolean; error?: string }>;
 
   // Toast
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -90,17 +89,17 @@ const STORAGE_KEYS = {
 
 export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [users, setUsers] = useState<User[]>(INITIAL_USERS);
-  const [services, setServices] = useState<Service[]>(INITIAL_SERVICES);
-  const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
+  const [users, setUsers] = useState<User[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Better Auth session hook
   const { data: sessionData, isPending: isSessionPending } = authClient.useSession();
 
-  // 1. Initial hydration from localStorage
+  // 1. Hydrate session & cached data from localStorage while backend loads
   useEffect(() => {
     try {
       const storedUsers = localStorage.getItem(STORAGE_KEYS.USERS);
@@ -109,33 +108,14 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const storedTransactions = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
       const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
 
-      if (storedUsers) {
-        setUsers(JSON.parse(storedUsers));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(INITIAL_USERS));
-      }
-
-      if (storedServices) {
-        setServices(JSON.parse(storedServices));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(INITIAL_SERVICES));
-      }
-
-      if (storedBookings) {
-        setBookings(JSON.parse(storedBookings));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(INITIAL_BOOKINGS));
-      }
-
-      if (storedTransactions) {
-        setTransactions(JSON.parse(storedTransactions));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(INITIAL_TRANSACTIONS));
-      }
+      if (storedUsers) setUsers(JSON.parse(storedUsers));
+      if (storedServices) setServices(JSON.parse(storedServices));
+      if (storedBookings) setBookings(JSON.parse(storedBookings));
+      if (storedTransactions) setTransactions(JSON.parse(storedTransactions));
 
       if (storedUser) {
         const parsed = JSON.parse(storedUser);
-        const allUsers = storedUsers ? JSON.parse(storedUsers) : INITIAL_USERS;
+        const allUsers: User[] = storedUsers ? JSON.parse(storedUsers) : [];
         const fresh = allUsers.find((u: User) => u._id === parsed._id) || parsed;
         setCurrentUser(fresh);
       } else {
@@ -146,6 +126,55 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setCurrentUser(null);
     }
   }, []);
+
+  // Once authenticated, refresh role-protected records from the API. In particular,
+  // the admin views must use server data instead of unauthenticated local cache.
+  useEffect(() => {
+    if (!currentUser) return;
+    if (isSessionPending) return;
+    const authUser = sessionData?.user;
+    const sessionToken = sessionData?.session?.token;
+    if (!authUser || !sessionToken || authUser.email.toLowerCase() !== currentUser.email.toLowerCase()) return;
+
+    let active = true;
+    const refresh = async () => {
+      try {
+        const { user: serverUser } = await api.exchangeToken(
+          authUser.email.toLowerCase(),
+          authUser.id,
+          sessionToken
+        );
+        if (!active) return;
+        setUsers((previous) => {
+          const next = [...previous.filter((user) => user._id !== serverUser._id), serverUser];
+          localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(next));
+          return next;
+        });
+        setCurrentUser(serverUser);
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(serverUser));
+
+        const me = await api.getUserById(serverUser._id);
+        if (active) {
+          setCurrentUser(me);
+          localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(me));
+        }
+      } catch (error) {
+        console.warn('Current user refresh:', error);
+        return;
+      }
+      const requests = [api.getServices(), api.getBookings(), api.getTransactions()];
+      const [serviceResult, bookingResult, transactionResult] = await Promise.allSettled(requests);
+      if (!active) return;
+      if (serviceResult.status === 'fulfilled') persistServices(serviceResult.value);
+      if (bookingResult.status === 'fulfilled') persistBookings(bookingResult.value);
+      if (transactionResult.status === 'fulfilled') persistTransactions(transactionResult.value);
+      if (currentUser.role === 'admin') {
+        try { persistUsers(await api.getUsers()); } catch (error) { console.warn('Admin user refresh:', error); }
+      }
+    };
+    refresh().catch((error) => console.warn('Authenticated data refresh:', error));
+    return () => { active = false; };
+  }, [currentUser?._id, currentUser?.email, currentUser?.role, isSessionPending, sessionData?.user?.id, sessionData?.user?.email, sessionData?.session?.token]);
 
   // 2. Load live data from Backend API (Express + MongoDB)
   useEffect(() => {
@@ -162,9 +191,11 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
         if (!isMounted) return;
 
-        if (servicesRes.status === 'fulfilled' && Array.isArray(servicesRes.value) && servicesRes.value.length > 0) {
+        if (servicesRes.status === 'fulfilled' && Array.isArray(servicesRes.value)) {
           setServices(servicesRes.value);
           localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(servicesRes.value));
+        } else if (servicesRes.status === 'rejected') {
+          console.error('Failed to fetch services from the API:', servicesRes.reason);
         }
 
         if (bookingsRes.status === 'fulfilled' && Array.isArray(bookingsRes.value) && bookingsRes.value.length > 0) {
@@ -203,25 +234,25 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const existing = users.find(
         (u) => u.email.toLowerCase() === sessionData.user.email.toLowerCase()
       );
-      const role = ((sessionData.user as Record<string, unknown>).role ||
-        existing?.role ||
+      const role = (existing?.role ||
+        (sessionData.user as Record<string, unknown>).role ||
         'customer') as UserRole;
 
       const betterUser: User = {
-        _id: sessionData.user.id || existing?._id || `usr_${Date.now()}`,
+        _id: existing?._id || sessionData.user.id || `usr_${Date.now()}`,
         name: sessionData.user.name || existing?.name || 'Wedding Planner',
         email: sessionData.user.email,
         image: sessionData.user.image || existing?.image,
         role,
         isBlocked:
-          ((sessionData.user as Record<string, unknown>).isBlocked as boolean) ??
           existing?.isBlocked ??
+          ((sessionData.user as Record<string, unknown>).isBlocked as boolean) ??
           false,
         businessName:
           ((sessionData.user as Record<string, unknown>).businessName as string) ||
           existing?.businessName,
-        subscriptionPlan: (((sessionData.user as Record<string, unknown>).subscriptionPlan as string) ||
-          existing?.subscriptionPlan ||
+        subscriptionPlan: (existing?.subscriptionPlan ||
+          ((sessionData.user as Record<string, unknown>).subscriptionPlan as string) ||
           'free') as 'free' | 'premium',
         phone:
           ((sessionData.user as Record<string, unknown>).phone as string) || existing?.phone,
@@ -278,52 +309,66 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const refreshCurrentUser = useCallback(async () => {
+    if (!currentUser) return null;
+    const freshUser = await api.getUserById(currentUser._id);
+    setUsers((previous) => {
+      const next = [...previous.filter((user) => user._id !== freshUser._id), freshUser];
+      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(next));
+      return next;
+    });
+    setCurrentUser(freshUser);
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(freshUser));
+    return freshUser;
+  }, [currentUser?._id]);
+
   // Auth Operations
   const login = async (email: string, password?: string) => {
+    if (!password) {
+      showToast('Password is required to sign in.', 'error');
+      return { success: false, error: 'Password is required.' };
+    }
+
     try {
-      if (password) {
-        await authClient.signIn.email({
-          email,
-          password,
-        });
+      const res = await authClient.signIn.email({
+        email,
+        password,
+      });
+
+      if (res.error) {
+        const msg = res.error.message || 'Invalid email or password.';
+        showToast(msg, 'error');
+        return { success: false, error: msg };
       }
+
+      // Exchange Better Auth session for a backend JWT so protected routes work
+      const tokenRes = await api.exchangeToken(
+        email.toLowerCase(),
+        res.data?.user?.id,
+        res.data?.session?.token
+      );
+      const dbUser = tokenRes.user as User;
+      persistUsers([...users.filter((u) => u._id !== dbUser._id), dbUser]);
+
+      if (!dbUser) {
+        showToast('User profile not found in database.', 'error');
+        return { success: false, error: 'User profile not found.' };
+      }
+
+      if (dbUser.isBlocked) {
+        await authClient.signOut();
+        setApiToken(null);
+        showToast('Your account is blocked. Please contact support.', 'error');
+        return { success: false, error: 'Account is blocked by administrator.' };
+      }
+
+      persistCurrentUser(dbUser);
+      showToast(`Welcome back, ${dbUser.name}!`, 'success');
+      return { success: true };
     } catch (err) {
-      console.warn('Better-auth signin notice:', err);
-    }
-
-    const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!user) {
-      showToast('No account found with this email.', 'error');
-      return { success: false, error: 'No account found with this email.' };
-    }
-    if (user.isBlocked) {
-      showToast('Your account is blocked. Please contact support.', 'error');
-      return { success: false, error: 'Account is blocked by administrator.' };
-    }
-    persistCurrentUser(user);
-    showToast(`Welcome back, ${user.name}!`, 'success');
-    return { success: true };
-  };
-
-  const loginAsDemo = (roleKey: 'customer' | 'vendor_free' | 'vendor_premium' | 'admin') => {
-    let targetUser: User | undefined;
-    switch (roleKey) {
-      case 'customer':
-        targetUser = users.find((u) => u._id === 'usr_customer_1') || INITIAL_USERS[0];
-        break;
-      case 'vendor_free':
-        targetUser = users.find((u) => u._id === 'usr_vendor_free_1') || INITIAL_USERS[1];
-        break;
-      case 'vendor_premium':
-        targetUser = users.find((u) => u._id === 'usr_vendor_premium_1') || INITIAL_USERS[2];
-        break;
-      case 'admin':
-        targetUser = users.find((u) => u._id === 'usr_admin_1') || INITIAL_USERS[3];
-        break;
-    }
-    if (targetUser) {
-      persistCurrentUser(targetUser);
-      showToast(`Signed in as ${targetUser.name} (${targetUser.role.toUpperCase()})`, 'info');
+      const msg = err instanceof Error ? err.message : 'Failed to sign in.';
+      showToast(msg, 'error');
+      return { success: false, error: msg };
     }
   };
 
@@ -335,62 +380,66 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
     businessName?: string;
     image?: string;
   }) => {
-    // Validate password
-    if (data.password) {
-      if (data.password.length < 6) {
-        showToast('Password must be at least 6 characters.', 'error');
-        return { success: false, error: 'Password must be at least 6 characters.' };
-      }
-      if (!/[A-Z]/.test(data.password) || !/[a-z]/.test(data.password)) {
-        showToast('Password must contain at least one uppercase and one lowercase letter.', 'error');
-        return { success: false, error: 'Password must contain uppercase and lowercase letters.' };
-      }
+    if (!data.password || data.password.length < 6) {
+      showToast('Password must be at least 6 characters.', 'error');
+      return { success: false, error: 'Password must be at least 6 characters.' };
     }
-
-    const existing = users.find((u) => u.email.toLowerCase() === data.email.toLowerCase());
-    if (existing) {
-      showToast('An account with this email already exists.', 'error');
-      return { success: false, error: 'Email already registered.' };
+    if (!/[A-Z]/.test(data.password) || !/[a-z]/.test(data.password)) {
+      showToast('Password must contain at least one uppercase and one lowercase letter.', 'error');
+      return { success: false, error: 'Password must contain uppercase and lowercase letters.' };
     }
 
     try {
-      await authClient.signUp.email({
+      const res = await authClient.signUp.email({
         email: data.email,
-        password: data.password || 'WedPlan123!',
+        password: data.password,
         name: data.name,
         image: data.image,
-      });
+        role: data.role,
+        businessName: data.businessName,
+      } as Parameters<typeof authClient.signUp.email>[0]);
+
+      if (res.error) {
+        const msg = res.error.message || 'Failed to create account.';
+        showToast(msg, 'error');
+        return { success: false, error: msg };
+      }
+
+      const authUserId = res.data?.user?.id || `usr_${Date.now()}`;
+      const newUserPayload: Partial<User> = {
+        _id: authUserId,
+        name: data.name,
+        email: data.email.toLowerCase(),
+        role: data.role,
+        isBlocked: false,
+        businessName: data.businessName,
+        image:
+          data.image ||
+          (data.role === 'vendor'
+            ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=500&q=80'
+            : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80'),
+        subscriptionPlan: 'free',
+      };
+
+      const savedUser = await api.syncUser(newUserPayload);
+      const updatedUsers = [...users.filter((u) => u._id !== savedUser._id), savedUser];
+      persistUsers(updatedUsers);
+
+      // Exchange for backend JWT so API calls are authenticated immediately
+      try {
+        await api.exchangeToken(data.email.toLowerCase(), res.data?.user?.id, res.data?.session?.token);
+      } catch (tokenErr) {
+        console.warn('Token exchange after register:', tokenErr);
+      }
+
+      persistCurrentUser(savedUser);
+      showToast(`Account successfully created! Welcome to WedPlan, ${savedUser.name}.`, 'success');
+      return { success: true };
     } catch (err) {
-      console.warn('Better-auth signup notice:', err);
+      const msg = err instanceof Error ? err.message : 'Failed to create account.';
+      showToast(msg, 'error');
+      return { success: false, error: msg };
     }
-
-    const newUser: User = {
-      _id: `usr_${Date.now()}`,
-      name: data.name,
-      email: data.email,
-      role: data.role,
-      isBlocked: false,
-      businessName: data.businessName,
-      image: data.image || (data.role === 'vendor'
-        ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=500&q=80'
-        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80'),
-      subscriptionPlan: 'free',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    // Sync to backend API
-    try {
-      await api.syncUser(newUser);
-    } catch (e) {
-      console.warn('API syncUser notice:', e);
-    }
-
-    const updatedUsers = [...users, newUser];
-    persistUsers(updatedUsers);
-    persistCurrentUser(newUser);
-    showToast(`Account successfully created! Welcome to WedPlan, ${newUser.name}.`, 'success');
-    return { success: true };
   };
 
   const logout = async () => {
@@ -399,6 +448,7 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (e) {
       console.warn('Better-auth signOut notice:', e);
     }
+    setApiToken(null);
     persistCurrentUser(null);
     showToast('Signed out successfully.', 'info');
   };
@@ -624,8 +674,9 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     try {
       await api.updateServiceStatus(id, 'approved');
-    } catch (e) {
-      console.warn('API adminApproveService notice:', e);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not approve service.', 'error');
+      return;
     }
 
     const updated = services.map((s) =>
@@ -640,8 +691,9 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     try {
       await api.updateServiceStatus(id, 'rejected');
-    } catch (e) {
-      console.warn('API adminRejectService notice:', e);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not reject service.', 'error');
+      return;
     }
 
     const updated = services.map((s) =>
@@ -656,8 +708,9 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     try {
       await api.deleteService(id);
-    } catch (e) {
-      console.warn('API adminDeleteService notice:', e);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete service.', 'error');
+      return;
     }
 
     const filtered = services.filter((s) => s._id !== id);
@@ -672,8 +725,9 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     try {
       await api.toggleUserBlock(userId);
-    } catch (e) {
-      console.warn('API toggleUserBlock notice:', e);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not update user access.', 'error');
+      return;
     }
 
     const newBlocked = !user.isBlocked;
@@ -848,56 +902,16 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   // Stripe & Subscriptions
-  const upgradeToPremium = async (vendorId: string, stripeSessionId = `cs_test_${Date.now()}`) => {
-    const vendor = users.find((u) => u._id === vendorId);
-    if (!vendor) return { success: false, error: 'Vendor not found' };
-
+  const upgradeToPremium = async (_vendorId: string) => {
     try {
-      await api.upgradeToPremium(vendorId, stripeSessionId);
-    } catch (e) {
-      console.warn('API upgradeToPremium notice:', e);
+      const session = await api.createCheckoutSession();
+      window.location.assign(session.url);
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to start Stripe Checkout.';
+      showToast(message, 'error');
+      return { success: false, error: message };
     }
-
-    const transaction: Transaction = {
-      _id: `txn_${Date.now()}`,
-      vendorId: vendor._id,
-      vendorName: vendor.name,
-      vendorEmail: vendor.email,
-      plan: 'premium',
-      amount: 49.0,
-      currency: 'usd',
-      stripeSessionId,
-      stripeSubscriptionId: `sub_stripe_${Date.now()}`,
-      status: 'succeeded',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    const newTransactions = [transaction, ...transactions.filter((t) => t.stripeSessionId !== stripeSessionId)];
-    persistTransactions(newTransactions);
-
-    const updatedUsers = users.map((u) =>
-      u._id === vendorId
-        ? {
-            ...u,
-            subscriptionPlan: 'premium' as const,
-            subscriptionExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-            updatedAt: new Date().toISOString(),
-          }
-        : u
-    );
-    persistUsers(updatedUsers);
-
-    if (currentUser?._id === vendorId) {
-      persistCurrentUser({
-        ...currentUser,
-        subscriptionPlan: 'premium',
-        subscriptionExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      });
-    }
-
-    showToast('Congratulations! Upgraded to WedPlan Premium Vendor.', 'success');
-    return { success: true };
   };
 
   return (
@@ -910,8 +924,8 @@ export const WedPlanProvider: React.FC<{ children: React.ReactNode }> = ({ child
         transactions,
         toasts,
         isLoading,
+        refreshCurrentUser,
         login,
-        loginAsDemo,
         register,
         logout,
         updateProfile,

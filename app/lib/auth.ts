@@ -1,11 +1,19 @@
+import { setServers } from "node:dns/promises";
 import { betterAuth } from "better-auth";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
-const uri =
-  process.env.MONGODB_URI ||
-  "mongodb+srv://mashukurmanik_wed_plan:KhcVEz8eyWxJJFH9@cluster0.jcsvfv3.mongodb.net/wedplan";
+// Ensure DNS SRV lookups for mongodb+srv:// succeed on Windows
+try {
+  setServers(["1.1.1.1", "8.8.8.8"]);
+} catch (e) {
+  console.warn("Notice setting DNS servers:", e instanceof Error ? e.message : e);
+}
 
+const uri = process.env.MONGODB_URI;
+if (!uri) {
+  throw new Error("MONGODB_URI environment variable is not set.");
+}
 let client: MongoClient;
 
 if (process.env.NODE_ENV === "development") {
@@ -23,7 +31,7 @@ if (process.env.NODE_ENV === "development") {
 const db = client.db("wedplan");
 
 export const auth = betterAuth({
-  secret: process.env.BETTER_AUTH_SECRET || "oFCLzAu50nDFkrKEPsfxW6bf6UelaUaV",
+  secret: process.env.BETTER_AUTH_SECRET || " ",
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
   emailAndPassword: {
     enabled: true,
@@ -35,7 +43,7 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         defaultValue: "customer",
-        input: true,
+        input: false,
       },
       isBlocked: {
         type: "boolean",

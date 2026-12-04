@@ -4,20 +4,20 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useWedPlan } from '../../context/WedPlanContext';
-import { Heart, Lock, Mail, ArrowRight, Sparkles, Shield, User, Store } from 'lucide-react';
+import { Heart, Lock, Mail, ArrowRight } from 'lucide-react';
 
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get('redirect');
 
-  const { login, loginAsDemo, users } = useWedPlan();
+  const { login, users } = useWedPlan();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -39,33 +39,13 @@ function SignInContent() {
         }
       }
     } else {
-      setError(result.error || 'Failed to sign in. Please verify your email.');
-    }
-  };
-
-  const handleDemoSelect = (role: 'customer' | 'vendor_free' | 'vendor_premium' | 'admin') => {
-    loginAsDemo(role);
-    if (redirectUrl) {
-      router.push(redirectUrl);
-    } else {
-      switch (role) {
-        case 'admin':
-          router.push('/dashboard/admin');
-          break;
-        case 'vendor_free':
-        case 'vendor_premium':
-          router.push('/dashboard/vendor');
-          break;
-        default:
-          router.push('/dashboard/customer');
-          break;
-      }
+      setError(result.error || 'Failed to sign in. Please verify your email and password.');
     }
   };
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#FAF7F2]">
-      {/* Left Column: Bridal Luxury Visual (Loverly Style) */}
+      {/* Left Column: Bridal Luxury Visual */}
       <div className="hidden lg:relative lg:flex flex-col justify-between p-12 bg-[#152232] text-white overflow-hidden">
         <div className="absolute inset-0 z-0">
           <img
@@ -111,7 +91,7 @@ function SignInContent() {
         </div>
       </div>
 
-      {/* Right Column: Sign In Form & Quick Demo Switcher */}
+      {/* Right Column: Sign In Form */}
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="max-w-md w-full space-y-8">
           <div>
@@ -127,62 +107,6 @@ function SignInContent() {
                 Create an account
               </Link>
             </p>
-          </div>
-
-          {/* Quick Demo Logins for Evaluators */}
-          <div className="p-4 rounded-2xl bg-white border border-[#E8DFD3] shadow-sm">
-            <p className="text-xs font-bold text-stone-900 flex items-center gap-1.5 mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#B85D43]" /> 1-Click Instant Demo Login:
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoSelect('customer')}
-                className="p-2.5 rounded-xl border border-stone-200 text-left hover:border-[#B85D43] hover:bg-[#F9EAE1] transition-all"
-              >
-                <div className="flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-[#B85D43]" />
-                  <span className="text-xs font-bold text-stone-800">Bride / Customer</span>
-                </div>
-                <span className="text-[10px] text-stone-500 block truncate">Emily Sterling</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDemoSelect('vendor_free')}
-                className="p-2.5 rounded-xl border border-stone-200 text-left hover:border-[#B85D43] hover:bg-[#F9EAE1] transition-all"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Store className="w-3.5 h-3.5 text-amber-600" />
-                  <span className="text-xs font-bold text-stone-800">Vendor (Free)</span>
-                </div>
-                <span className="text-[10px] text-stone-500 block truncate">Aurora Photography</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDemoSelect('vendor_premium')}
-                className="p-2.5 rounded-xl border border-stone-200 text-left hover:border-[#B85D43] hover:bg-[#F9EAE1] transition-all"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                  <span className="text-xs font-bold text-stone-800">Vendor (Premium)</span>
-                </div>
-                <span className="text-[10px] text-stone-500 block truncate">Starlight Estates</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleDemoSelect('admin')}
-                className="p-2.5 rounded-xl border border-stone-200 text-left hover:border-[#B85D43] hover:bg-[#F9EAE1] transition-all"
-              >
-                <div className="flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="text-xs font-bold text-stone-800">Admin</span>
-                </div>
-                <span className="text-[10px] text-stone-500 block truncate">Platform Ops</span>
-              </button>
-            </div>
           </div>
 
           {error && (
@@ -215,7 +139,6 @@ function SignInContent() {
                 <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
                   Password
                 </label>
-                <span className="text-[11px] text-stone-400">Demo pwd: Any 6+ chars</span>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-3 pointer-events-none" />
@@ -239,35 +162,6 @@ function SignInContent() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Google Sign In Simulation */}
-          <div className="pt-4 border-t border-stone-200">
-            <button
-              type="button"
-              onClick={() => handleDemoSelect('customer')}
-              className="w-full py-3 rounded-2xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 font-semibold text-xs flex items-center justify-center gap-3 transition-colors shadow-sm"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                />
-              </svg>
-              <span>Continue with Google</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>
