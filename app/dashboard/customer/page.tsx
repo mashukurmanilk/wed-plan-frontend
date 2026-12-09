@@ -26,6 +26,21 @@ function CustomerDashboardContent() {
   const activeTab = searchParams.get('tab') || 'overview';
   const router = useRouter();
 
+  // Filter bookings for this customer
+  const customerBookings = bookings.filter((b) => b.customerId === currentUser?._id);
+
+  const pendingCount = customerBookings.filter((b) => b.status === 'pending').length;
+  const acceptedCount = customerBookings.filter((b) => b.status === 'accepted').length;
+  const rejectedCount = customerBookings.filter((b) => b.status === 'rejected').length;
+  const cancelledCount = customerBookings.filter((b) => b.status === 'cancelled').length;
+
+  // Profile edit state
+  const [name, setName] = useState(currentUser?.name || '');
+  const [phone, setPhone] = useState(currentUser?.phone || '');
+  const [bio, setBio] = useState(currentUser?.bio || '');
+  const [image, setImage] = useState(currentUser?.image || '');
+  const [isUpdating, setIsUpdating] = useState(false);
+
   // Role Access Guard
   if (currentUser && currentUser.role !== 'customer') {
     return (
@@ -49,21 +64,6 @@ function CustomerDashboardContent() {
       </div>
     );
   }
-
-  // Filter bookings for this customer
-  const customerBookings = bookings.filter((b) => b.customerId === currentUser?._id);
-
-  const pendingCount = customerBookings.filter((b) => b.status === 'pending').length;
-  const acceptedCount = customerBookings.filter((b) => b.status === 'accepted').length;
-  const rejectedCount = customerBookings.filter((b) => b.status === 'rejected').length;
-  const cancelledCount = customerBookings.filter((b) => b.status === 'cancelled').length;
-
-  // Profile edit state
-  const [name, setName] = useState(currentUser?.name || '');
-  const [phone, setPhone] = useState(currentUser?.phone || '');
-  const [bio, setBio] = useState(currentUser?.bio || '');
-  const [image, setImage] = useState(currentUser?.image || '');
-  const [isUpdating, setIsUpdating] = useState(false);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

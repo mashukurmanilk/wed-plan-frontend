@@ -64,7 +64,7 @@ export default function ChecklistPage() {
 
     const newTask: ChecklistTask = {
       id: `custom_${Date.now()}`,
-      phase: selectedPhase === 'All' ? '12-9 Months' : (selectedPhase as any),
+      phase: selectedPhase === 'All' ? '12-9 Months' : (selectedPhase as ChecklistTask['phase']),
       title: newTaskTitle.trim(),
       category: 'Custom',
       completed: false,

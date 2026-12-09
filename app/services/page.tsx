@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ServiceCard } from '../components/ServiceCard';
-import { Service, ServiceCategory } from '../types';
-import { api } from '../lib/api';
+import type { ServiceCategory } from '../types';
+import { useWedPlan } from '../context/WedPlanContext';
 import {
   Search,
   Filter,
@@ -14,7 +14,6 @@ import {
   List,
   ArrowUpDown,
   MapPin,
-  Sparkles,
 } from 'lucide-react';
 
 const CATEGORIES: ServiceCategory[] = [
@@ -39,30 +38,10 @@ const LOCATIONS = [
 ];
 
 function ServicesContent() {
-  const [services, setServices] = useState<Service[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
+  const { publicServices: services, servicesLoading: isLoading, servicesError: loadError,
+    refreshServices } = useWedPlan();
   const searchParams = useSearchParams();
 
-  useEffect(() => {
-    let active = true;
-    setIsLoading(true);
-    setLoadError('');
-    api.getServices()
-      .then((results) => {
-        if (active) setServices(results);
-      })
-      .catch((error) => {
-        if (!active) return;
-        setServices([]);
-        setLoadError(error instanceof Error ? error.message : 'Could not load services.');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-    return () => { active = false; };
-  }, [reloadKey]);
 
   // URL Query defaults
   const initialSearch = searchParams.get('search') || '';
@@ -180,7 +159,7 @@ function ServicesContent() {
               <ArrowUpDown className="w-4 h-4 text-stone-500" />
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 className="px-3 py-2 rounded-2xl bg-[#FAF7F2] text-xs font-semibold text-stone-800 border border-[#E8DFD3] focus:outline-none"
               >
                 <option value="recommended">Recommended & Featured</option>
@@ -354,7 +333,7 @@ function ServicesContent() {
                   {loadError || 'We couldn’t find services matching these filters. Try broadening your search, selecting all categories, or adjusting the price range.'}
                 </p>
                 <button
-                  onClick={() => loadError ? setReloadKey((key) => key + 1) : resetFilters()}
+                  onClick={() => loadError ? void refreshServices() : resetFilters()}
                   className="px-6 py-2.5 rounded-full bg-[#B85D43] text-white text-xs font-semibold hover:bg-[#A45741] transition-all shadow"
                 >
                   {loadError ? 'Retry Loading Services' : 'Clear All Filters'}

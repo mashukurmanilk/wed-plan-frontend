@@ -11,9 +11,10 @@ function SuccessContent() {
   const sessionId = searchParams.get('session_id');
   const { currentUser, refreshCurrentUser } = useWedPlan();
   const [verified, setVerified] = useState(false);
+  const userId = currentUser?._id;
 
   useEffect(() => {
-    if (!sessionId || !currentUser) return;
+    if (!sessionId || !userId) return;
     let active = true;
     const poll = async () => {
       for (let attempt = 0; attempt < 10 && active; attempt += 1) {
@@ -31,7 +32,7 @@ function SuccessContent() {
     };
     poll();
     return () => { active = false; };
-  }, [sessionId, currentUser?._id, refreshCurrentUser]);
+  }, [sessionId, userId, refreshCurrentUser]);
 
   return (
     <main className="min-h-[80vh] flex items-center justify-center p-4 bg-[#FAF7F2]">

@@ -16,9 +16,6 @@ import {
   Heart,
   ArrowLeft,
   Sparkles,
-  Phone,
-  Mail,
-  Clock,
   ChevronRight,
 } from 'lucide-react';
 
@@ -26,7 +23,8 @@ function ServiceDetailsContent() {
   const params = useParams();
   const id = params?.id as string;
   const router = useRouter();
-  const { getServiceById, services, currentUser, showToast } = useWedPlan();
+  const { getServiceById, services, currentUser, showToast, isLoading, isAuthLoading,
+    authError, servicesLoading, servicesError, dataError, refreshServices, refreshData, retrySession } = useWedPlan();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
@@ -36,10 +34,27 @@ function ServiceDetailsContent() {
 
   // Unauthenticated guard: Redirect to signin with return url
   useEffect(() => {
-    if (!currentUser && typeof window !== 'undefined') {
+    if (!isAuthLoading && !authError && !currentUser) {
       router.push(`/auth/signin?redirect=/services/${id}`);
     }
-  }, [currentUser, id, router]);
+  }, [currentUser, isAuthLoading, authError, id, router]);
+
+  if (isLoading || servicesLoading) {
+    return <p role="status" className="p-12 text-center text-stone-500">Loading service details...</p>;
+  }
+
+  if (authError || servicesError || dataError) {
+    return (
+      <div role="alert" className="p-12 text-center text-stone-600">
+        <p>{authError || servicesError || dataError}</p>
+        <button className="mt-4 text-[#B85D43] underline" onClick={() => {
+          void refreshServices();
+          if (authError) void retrySession();
+          if (dataError) void refreshData();
+        }}>Retry loading</button>
+      </div>
+    );
+  }
 
   if (!service) {
     return (

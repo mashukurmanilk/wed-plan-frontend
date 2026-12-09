@@ -24,13 +24,13 @@ import {
 } from 'lucide-react';
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
-  const { currentUser, logout, isLoading } = useWedPlan();
+  const { currentUser, logout, isLoading, authError, dataError, retrySession, refreshData } = useWedPlan();
   const router = useRouter();
   const pathname = usePathname();
 
   // Guard against unauthenticated & blocked users
   useEffect(() => {
-    if (!isLoading && !currentUser) {
+    if (!isLoading && !currentUser && !authError) {
       router.push('/auth/signin');
       return;
     }
@@ -43,7 +43,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const roleRoutes = ['/dashboard/admin', '/dashboard/vendor', '/dashboard/customer'];
     const activeRoleRoute = roleRoutes.find((route) => pathname.startsWith(route));
     if (activeRoleRoute && activeRoleRoute !== expectedPath) router.replace(expectedPath);
-  }, [currentUser, isLoading, router, pathname]);
+  }, [currentUser, isLoading, authError, router, pathname]);
 
   if (isLoading) {
     return (
@@ -54,6 +54,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             Loading WedPlan Dashboard...
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (authError && !currentUser) {
+    return (
+      <div role="alert" className="max-w-lg mx-auto my-12 rounded-3xl border border-rose-200 bg-white p-8 text-center">
+        <h1 className="font-serif text-2xl mb-3">Could not load your account</h1>
+        <p className="text-sm text-stone-600 mb-4">{authError}</p>
+        <button onClick={() => void retrySession()} className="rounded-full bg-[#B85D43] px-6 py-2 text-white">Retry</button>
+        <Link href="/auth/signin" className="block mt-4 text-sm underline">Go to sign in</Link>
       </div>
     );
   }
@@ -206,7 +217,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-6 sm:p-10 overflow-y-auto">{children}</main>
+      <main className="flex-1 p-6 sm:p-10 overflow-y-auto">
+        {dataError ? (
+          <div role="alert" className="mb-6 rounded-2xl border border-rose-200 bg-white p-6">
+            <p className="text-sm text-stone-600">{dataError}</p>
+            <button onClick={() => void refreshData()} className="mt-3 text-[#B85D43] underline">Retry loading dashboard</button>
+          </div>
+        ) : children}
+      </main>
     </div>
   );
 }

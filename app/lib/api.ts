@@ -1,32 +1,38 @@
-import { Service, Booking, User, Transaction, ServiceCategory } from '../types';
-// import dotenv from 'dotenv';
-// dotenv.config();
+import type { Service, Booking, User, Transaction, ServiceCategory } from '../types';
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+  (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
 
-const TOKEN_KEY = 'wedplan_api_token';
+let apiToken: string | null = null;
 
-/** Persist the backend JWT so all subsequent api calls are authenticated. */
+/** Set only after Better Auth's session has been verified by the backend. */
 export function setApiToken(token: string | null): void {
   if (typeof window === 'undefined') return;
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
+  apiToken = token;
+}
+
+/** Browser memory only: the Better Auth cookie restores the session on reload. */
+export function getApiToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return apiToken;
+}
+
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
   }
 }
 
-/** Retrieve the stored backend JWT (null when not signed in). */
-export function getApiToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
+interface RequestOptions extends RequestInit {
+  authenticated?: boolean;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
-  const token = getApiToken();
+  const { authenticated = true, ...fetchOptions } = options;
+  const token = authenticated ? getApiToken() : null;
 
   const defaultHeaders: HeadersInit = {
     'Content-Type': 'application/json',
@@ -34,7 +40,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   };
 
   const response = await fetch(url, {
-    ...options,
+    cache: 'no-store',
+    ...fetchOptions,
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000),
     headers: {
       ...defaultHeaders,
       ...options.headers,
@@ -52,7 +62,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       // ignore json parse error
       // console.log("Error parsing JSON response:", err);
     }
-    throw new Error(errorMsg);
+    throw new ApiError(errorMsg, response.status);
   }
 
   return response.json();
@@ -74,7 +84,7 @@ export const api = {
   /**
    * Exchange a Better Auth user identity for a backend JWT.
    * Call this right after `authClient.signIn.email()` succeeds.
-   * Stores the token so all subsequent api calls include it automatically.
+   * The session owner applies the returned token after checking for stale requests.
    */
   async exchangeToken(
     email: string,
@@ -85,7 +95,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, betterAuthUserId, sessionToken }),
     });
-    setApiToken(result.token);
     return result;
   },
 
@@ -98,7 +107,7 @@ export const api = {
     search?: string;
     featured?: boolean;
     limit?: number;
-  }): Promise<Service[]> {
+  }, options: Pick<RequestOptions, 'signal' | 'authenticated'> = {}): Promise<Service[]> {
     const searchParams = new URLSearchParams();
     if (params) {
       if (params.category && params.category !== 'All') searchParams.set('category', params.category);
@@ -110,7 +119,9 @@ export const api = {
       if (params.limit) searchParams.set('limit', String(params.limit));
     }
     const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
-    return request<Service[]>(`/services${query}`, { cache: 'no-store' });
+    const services = await request<Service[]>(`/services${query}`, options);
+    if (!Array.isArray(services)) throw new Error('The services API returned an invalid response.');
+    return services;
   },
 
   async getServiceById(id: string): Promise<Service> {

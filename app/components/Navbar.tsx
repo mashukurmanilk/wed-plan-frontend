@@ -14,14 +14,10 @@ import {
   Settings,
   Sparkles,
   ChevronDown,
-  CalendarCheck,
-  Calculator,
-  Compass,
-  Store,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
-  const { currentUser, logout } = useWedPlan();
+  const { currentUser, logout, isAuthLoading } = useWedPlan();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const router = useRouter();
@@ -98,7 +94,9 @@ export const Navbar: React.FC = () => {
 
           {/* Right Controls */}
           <div className="hidden sm:flex items-center gap-4">
-            {currentUser ? (
+            {isAuthLoading ? (
+              <div role="status" aria-label="Loading account" className="h-10 w-36 rounded-full bg-stone-200 animate-pulse" />
+            ) : currentUser ? (
               /* Authenticated Profile Dropdown */
               <div className="relative">
                 <button
@@ -239,7 +237,9 @@ export const Navbar: React.FC = () => {
           </nav>
 
           <div className="border-t border-[#E8DFD3] pt-4">
-            {currentUser ? (
+            {isAuthLoading ? (
+              <p role="status" className="text-sm text-stone-500">Loading account...</p>
+            ) : currentUser ? (
               <div className="space-y-2">
                 <div className="px-3 py-2 bg-white rounded-xl border border-stone-200">
                   <p className="text-sm font-bold text-stone-900">{currentUser.name}</p>

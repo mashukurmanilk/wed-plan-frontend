@@ -80,29 +80,6 @@ function VendorDashboardContent() {
     }
   }, [searchParams, showToast, router]);
 
-  // Role Access Guard
-  if (currentUser && currentUser.role !== 'vendor') {
-    return (
-      <div className="bg-white p-8 rounded-3xl border border-amber-200 text-center max-w-lg mx-auto shadow-sm">
-        <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
-          <ShieldAlert className="w-7 h-7" />
-        </div>
-        <h3 className="font-serif text-2xl font-bold text-stone-900 mb-2">Vendor Area Only</h3>
-        <p className="text-xs text-stone-500 mb-6 leading-relaxed">
-          You are currently signed in as a{' '}
-          <span className="font-bold uppercase text-stone-800">{currentUser.role}</span>. Please
-          navigate to your authorized dashboard.
-        </p>
-        <Link
-          href={currentUser.role === 'admin' ? '/dashboard/admin' : '/dashboard/customer'}
-          className="px-6 py-2.5 rounded-full bg-[#152232] text-white text-xs font-semibold hover:bg-stone-800"
-        >
-          Go to Your Dashboard
-        </Link>
-      </div>
-    );
-  }
-
   // Vendor Data
   const vendorServices = services.filter((s) => s.vendorId === currentUser?._id);
   const activeServices = vendorServices.filter((s) => s.isActive);
@@ -131,6 +108,29 @@ function VendorDashboardContent() {
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [avatar, setAvatar] = useState(currentUser?.image || '');
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+
+  // Role Access Guard
+  if (currentUser && currentUser.role !== 'vendor') {
+    return (
+      <div className="bg-white p-8 rounded-3xl border border-amber-200 text-center max-w-lg mx-auto shadow-sm">
+        <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
+          <ShieldAlert className="w-7 h-7" />
+        </div>
+        <h3 className="font-serif text-2xl font-bold text-stone-900 mb-2">Vendor Area Only</h3>
+        <p className="text-xs text-stone-500 mb-6 leading-relaxed">
+          You are currently signed in as a{' '}
+          <span className="font-bold uppercase text-stone-800">{currentUser.role}</span>. Please
+          navigate to your authorized dashboard.
+        </p>
+        <Link
+          href={currentUser.role === 'admin' ? '/dashboard/admin' : '/dashboard/customer'}
+          className="px-6 py-2.5 rounded-full bg-[#152232] text-white text-xs font-semibold hover:bg-stone-800"
+        >
+          Go to Your Dashboard
+        </Link>
+      </div>
+    );
+  }
 
   const handleAddServiceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

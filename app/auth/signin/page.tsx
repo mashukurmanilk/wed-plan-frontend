@@ -11,7 +11,7 @@ function SignInContent() {
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get('redirect');
 
-  const { login, users } = useWedPlan();
+  const { login } = useWedPlan();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,10 +26,10 @@ function SignInContent() {
     setLoading(false);
 
     if (result.success) {
-      if (redirectUrl) {
+      if (redirectUrl?.startsWith('/') && !redirectUrl.startsWith('//')) {
         router.push(redirectUrl);
       } else {
-        const loggedUser = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+        const loggedUser = result.user;
         if (loggedUser?.role === 'admin') {
           router.push('/dashboard/admin');
         } else if (loggedUser?.role === 'vendor') {

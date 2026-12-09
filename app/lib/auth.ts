@@ -1,16 +1,11 @@
-import { setServers } from "node:dns/promises";
 import { betterAuth } from "better-auth";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
-// Ensure DNS SRV lookups for mongodb+srv:// succeed on Windows
-try {
-  setServers(["1.1.1.1", "8.8.8.8"]);
-} catch (e) {
-  console.warn("Notice setting DNS servers:", e instanceof Error ? e.message : e);
-}
-
-const uri = process.env.MONGODB_URI;
+// Prefer the direct replica-set URI when one is configured. It avoids relying
+// on SRV DNS resolution in environments where Node cannot reach the DNS
+// resolver even though the Atlas hosts themselves are reachable.
+const uri = process.env.MONGODB_DIRECT_URI || process.env.MONGODB_URI;
 if (!uri) {
   throw new Error("MONGODB_URI environment variable is not set.");
 }
@@ -21,11 +16,17 @@ if (process.env.NODE_ENV === "development") {
     _mongoClient?: MongoClient;
   };
   if (!globalWithMongo._mongoClient) {
-    globalWithMongo._mongoClient = new MongoClient(uri);
+    globalWithMongo._mongoClient = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+    });
   }
   client = globalWithMongo._mongoClient;
 } else {
-  client = new MongoClient(uri);
+  client = new MongoClient(uri, {
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+  });
 }
 
 const db = client.db("wedplan");

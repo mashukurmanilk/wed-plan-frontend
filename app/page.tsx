@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 export default function Home() {
-  const { services } = useWedPlan();
+  const { publicServices: services, servicesLoading, servicesError, refreshServices } = useWedPlan();
   const router = useRouter();
 
   // Search state for Hero
@@ -39,32 +39,32 @@ export default function Home() {
   const categoriesData: { category: ServiceCategory; count: number; image: string }[] = [
     {
       category: 'Photography & Videography',
-      count: approvedServices.filter((s) => s.category === 'Photography & Videography').length || 24,
+      count: approvedServices.filter((s) => s.category === 'Photography & Videography').length,
       image: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80',
     },
     {
       category: 'Wedding Venues',
-      count: approvedServices.filter((s) => s.category === 'Wedding Venues').length || 18,
+      count: approvedServices.filter((s) => s.category === 'Wedding Venues').length,
       image: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80',
     },
     {
       category: 'Decoration & Florist',
-      count: approvedServices.filter((s) => s.category === 'Decoration & Florist').length || 32,
+      count: approvedServices.filter((s) => s.category === 'Decoration & Florist').length,
       image: 'https://images.unsplash.com/photo-1526047932273-341f2a7631f9?auto=format&fit=crop&w=800&q=80',
     },
     {
       category: 'Catering Services',
-      count: approvedServices.filter((s) => s.category === 'Catering Services').length || 15,
+      count: approvedServices.filter((s) => s.category === 'Catering Services').length,
       image: 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=800&q=80',
     },
     {
       category: 'Makeup & Styling',
-      count: approvedServices.filter((s) => s.category === 'Makeup & Styling').length || 29,
+      count: approvedServices.filter((s) => s.category === 'Makeup & Styling').length,
       image: 'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=800&q=80',
     },
     {
       category: 'Wedding Fashion',
-      count: approvedServices.filter((s) => s.category === 'Wedding Fashion').length || 21,
+      count: approvedServices.filter((s) => s.category === 'Wedding Fashion').length,
       image: 'https://images.unsplash.com/photo-1594552072238-b8a33785b261?auto=format&fit=crop&w=800&q=80',
     },
   ];
@@ -211,6 +211,16 @@ export default function Home() {
           </Link>
         </div>
 
+        {servicesLoading ? (
+          <p role="status" className="mb-6 text-center text-stone-500">Loading wedding services...</p>
+        ) : servicesError ? (
+          <div role="alert" className="mb-6 text-center text-stone-600">
+            <p>{servicesError}</p>
+            <button onClick={() => void refreshServices()} className="mt-3 text-[#B85D43] underline">Retry loading services</button>
+          </div>
+        ) : featuredServices.length === 0 ? (
+          <p className="mb-6 text-center text-stone-500">No published services are available yet.</p>
+        ) : null}
         {/* 6 Services Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {featuredServices.map((service) => (
